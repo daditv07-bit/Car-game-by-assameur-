@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Algiers Driver 3D Pro - أسامر عبدالله</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+        body { overflow: hidden; background: #070b12; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #fff; }
+        #game-canvas { display: block; width: 100vw; height: 100vh; }
+
+        #start-screen {
+            position: fixed; inset: 0;
+            background: radial-gradient(circle at top, rgba(20,45,75,0.92), rgba(7,11,18,0.97));
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; text-align: center; padding: 24px;
+        }
+        .badge {
+            border: 1px solid rgba(255,215,0,0.6); color: #ffd700; background: rgba(255,215,0,0.12);
+            padding: 6px 16px; border-radius: 999px; font-size: 13px; margin-bottom: 14px;
+        }
+        h1 { font-size: 30px; margin-bottom: 10px; }
+        .sub { color: #cbd5e1; max-width: 420px; font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+        #play-btn {
+            background: linear-gradient(90deg, #009944, #00c853); color: #fff; border: none;
+            padding: 14px 42px; border-radius: 999px; font-size: 18px; font-weight: 700; cursor: pointer;
+        }
+
+        #hud { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+        .top-bar { display: flex; justify-content: space-between; gap: 10px; padding: 14px; flex-wrap: wrap; }
+        .card {
+            background: rgba(10, 16, 26, 0.78); border: 1px solid rgba(255,255,255,0.14);
+            backdrop-filter: blur(8px); border-radius: 12px; padding: 10px 14px; font-size: 13px;
+        }
+        .gold { color: #ffd700; font-weight: 700; }
+        .green { color: #00e676; font-weight: 700; }
+
+        .radio-bar {
+            position: fixed; top: 82px; right: 14px; pointer-events: auto;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(10, 16, 26, 0.85); border: 1px solid rgba(255,255,255,0.16);
+            padding: 8px 12px; border-radius: 12px; font-size: 12px;
+        }
+        .radio-bar button, .radio-bar select {
+            background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer;
+        }
+
+        .speedometer {
+            position: fixed; bottom: 128px; right: 18px; width: 78px; height: 78px; border-radius: 50%;
+            background: rgba(10,16,26,0.85); border: 2px solid rgba(255,255,255,0.22);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        #speed-val { font-size: 22px; font-weight: 800; color: #ff5252; }
+
+        .controls {
+            position: fixed; bottom: 18px; left: 18px; right: 18px;
+            display: flex; justify-content: space-between; pointer-events: auto;
+        }
+        .group { display: flex; gap: 12px; align-items: flex-end; }
+        .btn {
+            width: 66px; height: 66px; border-radius: 50%;
+            background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.35);
+            color: #fff; font-size: 16px; font-weight: 700; display: flex; justify-content: center; align-items: center;
+            touch-action: none;
+        }
+        .btn.active { background: rgba(255,255,255,0.38); transform: scale(0.95); }
+        #btn-gas { height: 80px; border-color: #00e676; background: rgba(0,200,83,0.25); }
+        #btn-brake { border-color: #ff5252; background: rgba(255,82,82,0.25); }
+        #btn-horn { width: 54px; height: 54px; font-size: 12px; border-color: #ffd700; }
+
+        #status-note {
+            position: fixed; bottom: 105px; left: 18px; font-size: 11px; color: #cbd5e1;
+            background: rgba(10,16,26,0.7); padding: 5px 10px; border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <div class="badge">تطوير: أسامر عبدالله — Algiers Corridor 3D</div>
+        <h1>طريق العاصمة: الحراش ← الكاليتوس ← باب الزوار</h1>
+        <p class="sub">نسخة ويب جاهزة لـ GitHub Pages مع محمِّل موديلات `.glb` تلقائي، إضاءة وانعكاسات PMREM، نظام راديو وكلاكسون، ومسار منعطفات بأجواء الجزائر.</p>
+        <button id="play-btn">ابدأ السياقة</button>
+    </div>
+
+    <div id="hud">
+        <div class="top-bar">
+            <div class="card">
+                <div class="gold">الخط الحالي: <span id="route-name">الحراش</span></div>
+                <div id="mission-text">توقف عند النقطة الخضراء لهز زبون</div>
+            </div>
+            <div class="card" style="text-align:left;">
+                <div class="green" id="money-val">0 دج</div>
+                <div id="model-status" style="font-size:11px; color:#94a3b8;">الموديل: افتراضي (بانتظار .glb)</div>
+            </div>
+        </div>
+
+        <div class="radio-bar">
+            <span class="gold">راديو</span>
+            <select id="radio-channel">
+                <option value="ambient">FM 16 — أجواء الطريق</option>
+                <option value="lounge">FM 09 — لوفي هادئ</option>
+                <option value="stream">بث مباشر (اختياري)</option>
+            </select>
+            <button id="radio-toggle">تشغيل</button>
+        </div>
+
+        <div id="status-note">ارفع `player_car.glb` و `traffic_car.glb` في نفس مجلد `index.html` لتفعيل الموديلات الخارجية.</div>
+
+        <div class="speedometer">
+            <span id="speed-val">0</span>
+            <span style="font-size:10px; color:#94a3b8;">KM/H</span>
+        </div>
+
+        <div class="controls">
+            <div class="group">
+                <div class="btn" id="btn-left">◀</div>
+                <div class="btn" id="btn-right">▶</div>
+                <div class="btn" id="btn-horn">كلاكسون</div>
+            </div>
+            <div class="group">
+                <div class="btn" id="btn-brake">فرامل</div>
+                <div class="btn" id="btn-gas">سرعة</div>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script>
+        // ضع رابط بث صوتي مباشر هنا إذا أردت قناة "بث مباشر"
+        const CUSTOM_STREAM_URL = "";
+
+        let scene, camera, renderer, envRT;
+        let playerRoot, brakeLights = [];
+        let speed = 0, maxSpeed = 1.45, carX = 0, carAngle = 0, distanceTraveled = 0;
+        let money = 0, hasPassenger = false, missionZone;
+        let trafficCars = [], roadStrips = [], props = [];
+        const keys = { left: false, right: false, gas: false, brake: false };
+
+        // نظام صوت + راديو (Web Audio API)
+        let audioCtx = null, radioPlaying = false, radioNodes = [], streamAudio = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function stopRadio() {
+            radioNodes.forEach(n => { try { n.stop(); n.disconnect(); } catch(e) {} });
+            radioNodes = [];
+            if (streamAudio) { streamAudio.pause(); }
+            radioPlaying = false;
+            document.getElementById('radio-toggle').innerText = 'تشغيل';
+        }
+
+        function startRadio() {
+            initAudio();
+            stopRadio();
+            const ch = document.getElementById('radio-channel').value;
+
+            if (ch === 'stream' && CUSTOM_STREAM_URL) {
+                streamAudio = new Audio(CUSTOM_STREAM_URL);
+                streamAudio.crossOrigin = 'anonymous';
+                streamAudio.play().catch(() => {});
+                radioPlaying = true;
+                document.getElementById('radio-toggle').innerText = 'إيقاف';
+                return;
+            }
+
+            const master = audioCtx.createGain();
+            master.gain.value = 0.06;
+            master.connect(audioCtx.destination);
+
+            const freqs = ch === 'lounge' ? [196, 246.94, 293.66] : [146.83, 220, 293.66];
+            freqs.forEach((f, idx) => {
+                const osc = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                osc.type = idx === 0 ? 'triangle' : 'sine';
+                osc.frequency.value = f;
+                g.gain.value = 0.25 / (idx + 1);
+                osc.connect(g); g.connect(master);
+                osc.start();
+                radioNodes.push(osc, g);
+            });
+
+            radioPlaying = true;
+            document.getElementById('radio-toggle').innerText = 'إيقاف';
+        }
+
+        function playHorn() {
+            initAudio();
+            const now = audioCtx.currentTime;
+            [415, 523].forEach(freq => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(now); osc.stop(now + 0.36);
+            });
+        }
+
+        // خريطة بيئة للانعكاسات الواقعية (PMREM)
+        function createReflectionEnv() {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const envScene = new THREE.Scene();
+
+            const skyCanvas = document.createElement('canvas');
+            skyCanvas.width = 512; skyCanvas.height = 256;
+            const ctx = skyCanvas.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 256);
+            grad.addColorStop(0, '#3b82f6');
+            grad.addColorStop(0.55, '#bae6fd');
+            grad.addColorStop(0.58, '#475569');
+            grad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 256);
+
+            const tex = new THREE.CanvasTexture(skyCanvas);
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            envScene.background = tex;
+
+            envRT = pmrem.fromScene(envScene, 0.04);
+            scene.environment = envRT.texture;
+            scene.background = tex;
+            pmrem.dispose();
+        }
+
+        function createPlateTexture(text) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffcc00'; ctx.fillRect(0, 0, 256, 64);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, 250, 58);
+            ctx.fillStyle = '#000'; ctx.font = 'bold 32px Arial';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 34);
+            return new THREE.CanvasTexture(c);
+        }
+
+        function buildFallbackCar(colorHex, isPlayer) {
+            const car = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: colorHex, metalness: 0.78, roughness: 0.18, envMapIntensity: 1.4
+            });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.82, 4.35), bodyMat);
+            body.position.y = 0.68; body.castShadow = true; body.receiveShadow = true;
+            car.add(body);
+
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 2.8), bodyMat);
+            cabin.position.set(0, 1.4, -0.35); cabin.castShadow = true;
+            car.add(cabin);
+
+            const glassMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a, metalness: 0.95, roughness: 0.06, envMapIntensity: 1.8
+            });
+            const glass = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.62, 2.85), glassMat);
+            glass.position.set(0, 1.4, -0.35);
+            car.add(glass);
+
+            const plate = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.82, 0.2),
+                new THREE.MeshBasicMaterial({ map: createPlateTexture(isPlayer ? "14962 125 16" : "08411 119 16") })
+            );
+            plate.position.set(0, 0.62, 2.19);
+            car.add(plate);
+
+            const lightMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+            const l = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.06), lightMat);
+            l.position.set(-0.72, 0.78, 2.18);
+            const r = l.clone(); r.position.x = 0.72;
+            car.add(l, r);
+            if (isPlayer) brakeLights.push(l, r);
+
+            return car;
+        }
+
+        function tryLoadGlb(url, onLoaded, onFail) {
+            if (!THREE.GLTFLoader) { onFail(); return; }
+            const loader = new THREE.GLTFLoader();
+            loader.load(url, (gltf) => {
+                const model = gltf.scene;
+                model.traverse(obj => {
+                    if (obj.isMesh) {
+                        obj.castShadow = true;
+                        obj.receiveShadow = true;
+                        if (obj.material && obj.material.envMapIntensity !== undefined) {
+                            obj.material.envMapIntensity = 1.3;
+                        }
+                    }
+                });
+                onLoaded(model);
+            }, undefined, onFail);
+        }
+
+        function getCurveOffset(z) {
+            // منعطفات خفيفة تحاكي الانتقال بين الحراش والكاليتوس وباب الزوار
+            return Math.sin(z * 0.012) * 14 + Math.cos(z * 0.005) * 8;
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x9ec5e8, 0.0032);
+
+            camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 600);
+            renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+
+            createReflectionEnv();
+
+            const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.9);
+            scene.add(hemi);
+
+            const sun = new THREE.DirectionalLight(0xfffbeb, 1.45);
+            sun.position.set(60, 110, 40);
+            sun.castShadow = true;
+            sun.shadow.mapSize.set(1024, 1024);
+            scene.add(sun);
+
+            // أرضية وطريق مساير للمنعطفات
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(500, 1200),
+                new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.set(0, -0.15, -250);
+            scene.add(ground);
+
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x272a2e, roughness: 0.65, metalness: 0.12 });
+            for (let z = 60; z > -600; z -= 14) {
+                const curveX = getCurveOffset(z);
+                const seg = new THREE.Mesh(new THREE.BoxGeometry(22, 0.12, 14.5), roadMat);
+                seg.position.set(curveX, 0, z);
+                seg.receiveShadow = true;
+                scene.add(seg);
+                roadStrips.push(seg);
+
+                if (Math.abs(z) % 28 === 0) {
+                    const bH = 10 + Math.random() * 18;
+                    const b = new THREE.Mesh(
+                        new THREE.BoxGeometry(11, bH, 12),
+                        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })
+                    );
+                    b.position.set(curveX - 24, bH / 2, z);
+                    scene.add(b);
+                    props.push(b);
+                }
+            }
+
+            // سيارة اللاعب
+            playerRoot = new THREE.Group();
+            const fallbackPlayer = buildFallbackCar(0xd0d5dd, true);
+            playerRoot.add(fallbackPlayer);
+            scene.add(playerRoot);
+
+            tryLoadGlb('./player_car.glb', (model) => {
+                playerRoot.remove(fallbackPlayer);
+                model.scale.set(1.1, 1.1, 1.1);
+                playerRoot.add(model);
+                document.getElementById('model-status').innerText = 'الموديل: player_car.glb (مفعّل)';
+            }, () => {});
+
+            // سيارات الترافيك
+            const colors = [0x4a7c59, 0xf1c40f, 0xffffff, 0xc0392b, 0x2563eb];
+            const lanes = [-7, -2.5, 2.5, 7];
+            for (let i = 0; i < 7; i++) {
+                const tGroup = new THREE.Group();
+                const tFallback = buildFallbackCar(colors[i % colors.length], false);
+                tGroup.add(tFallback);
+                tGroup.userData = { lane: lanes[i % lanes.length], z: -50 - i * 55, speed: 0.35 + Math.random() * 0.35 };
+                scene.add(tGroup);
+                trafficCars.push(tGroup);
+
+                tryLoadGlb('./traffic_car.glb', (model) => {
+                    tGroup.remove(tFallback);
+                    model.scale.set(1.05, 1.05, 1.05);
+                    tGroup.add(model);
+                    document.getElementById('model-status').innerText = 'الموديلات: .glb مفعّلة';
+                }, () => {});
+            }
+
+            missionZone = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.6, 2.6, 0.25, 24),
+                new THREE.MeshBasicMaterial({ color: 0x00e676, transparent: true, opacity: 0.72 })
+            );
+            missionZone.userData = { z: -110, lane: 6.5 };
+            scene.add(missionZone);
+
+            bindControls();
+            animate();
+        }
+
+        function bindControls() {
+            const map = [['btn-left','left'], ['btn-right','right'], ['btn-gas','gas'], ['btn-brake','brake']];
+            map.forEach(([id, k]) => {
+                const el = document.getElementById(id);
+                const on = (e) => { e.preventDefault(); keys[k] = true; el.classList.add('active'); };
+                const off = (e) => { e.preventDefault(); keys[k] = false; el.classList.remove('active'); };
+                el.addEventListener('touchstart', on, { passive: false });
+                el.addEventListener('touchend', off, { passive: false });
+                el.addEventListener('mousedown', on);
+                el.addEventListener('mouseup', off);
+            });
+            document.getElementById('btn-horn').addEventListener('click', playHorn);
+            document.getElementById('radio-toggle').addEventListener('click', () => radioPlaying ? stopRadio() : startRadio());
+            document.getElementById('radio-channel').addEventListener('change', () => { if (radioPlaying) startRadio(); });
+        }
+
+        function updateRouteLabel() {
+            const cycle = Math.floor(distanceTraveled / 400) % 3;
+            const el = document.getElementById('route-name');
+            if (cycle === 0) el.innerText = 'الحراش';
+            else if (cycle === 1) el.innerText = 'الكاليتوس';
+            else el.innerText = 'باب الزوار';
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (keys.gas) speed = Math.min(speed + 0.022, maxSpeed);
+            else speed = Math.max(speed - 0.008, 0);
+
+            if (keys.brake) {
+                speed = Math.max(speed - 0.048, 0);
+                brakeLights.forEach(l => l.material.color.setHex(0xff0000));
+            } else {
+                brakeLights.forEach(l => l.material.color.setHex(0x7f1d1d));
+            }
+
+            if (speed > 0.02) {
+                if (keys.left) { carX -= 0.14; carAngle = 0.09; }
+                else if (keys.right) { carX += 0.14; carAngle = -0.09; }
+                else carAngle *= 0.85;
+            } else carAngle *= 0.85;
+
+            carX = Math.max(-8.5, Math.min(8.5, carX));
+            distanceTraveled += speed;
+            updateRouteLabel();
+
+            const curveNow = getCurveOffset(-distanceTraveled);
+            playerRoot.position.set(curveNow + carX, 0, 0);
+            playerRoot.rotation.y = carAngle;
+            playerRoot.rotation.z = -carAngle * 0.5;
+
+            roadStrips.forEach((seg, idx) => {
+                const zWorld = seg.position.z + speed;
+                const wrappedZ = zWorld > 60 ? zWorld - 660 : zWorld;
+                seg.position.z = wrappedZ;
+                seg.position.x = getCurveOffset(wrappedZ - distanceTraveled);
+            });
+
+            props.forEach(obj => {
+                const zWorld = obj.position.z + speed;
+                const wrappedZ = zWorld > 60 ? zWorld - 660 : zWorld;
+                obj.position.z = wrappedZ;
+                obj.position.x = getCurveOffset(wrappedZ - distanceTraveled) - 24;
+            });
+
+            trafficCars.forEach(t => {
+                t.userData.z += (speed - t.userData.speed);
+                if (t.userData.z > 30) t.userData.z = -380;
+                if (t.userData.z < -420) t.userData.z = 25;
+                t.position.set(getCurveOffset(t.userData.z - distanceTraveled) + t.userData.lane, 0, t.userData.z);
+            });
+
+            missionZone.userData.z += speed;
+            if (missionZone.userData.z > 35) missionZone.userData.z = -240;
+            missionZone.position.set(getCurveOffset(missionZone.userData.z - distanceTraveled) + missionZone.userData.lane, 0.12, missionZone.userData.z);
+
+            const dist = playerRoot.position.distanceTo(missionZone.position);
+            if (dist < 4.5 && speed < 0.18) {
+                if (!hasPassenger) {
+                    hasPassenger = true;
+                    missionZone.material.color.setHex(0xffd700);
+                    missionZone.userData.z = -260;
+                    document.getElementById('mission-text').innerText = 'الراكب معاك! وصله للنقطة الصفراء';
+                } else {
+                    hasPassenger = false;
+                    money += 350;
+                    document.getElementById('money-val').innerText = money + ' دج';
+                    missionZone.material.color.setHex(0x00e676);
+                    missionZone.userData.z = -180;
+                    document.getElementById('mission-text').innerText = 'تم التوصيل (+350 دج)! زبون جديد';
+                }
+            }
+
+            document.getElementById('speed-val').innerText = Math.round(speed * 92);
+            camera.position.x += (playerRoot.position.x - camera.position.x) * 0.12;
+            camera.position.y = 3.2 + speed * 0.25;
+            camera.position.z = 7.6;
+            camera.lookAt(playerRoot.position.x, 1.2, -14);
+
+            renderer.render(scene, camera);
+        }
+
+        document.getElementById('play-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('hud').style.display = 'block';
+            initAudio();
+            init();
+        });
+
+        window.addEventListener('resize', () => {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
